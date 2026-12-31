@@ -10,11 +10,11 @@ Unified MajorBBS / Worldgroup source repository (DOS + NT + support utilities).
 | **DLL / Binary ID(s)** | `TTIMAZE.DLL` |
 | **Version(s)** | 1995-02-23 (MBBS 6) |
 | **DOS Platform** | Yes (BC++ 3.1 NE16) |
-| **NT Platform** | No |
-| **DOS Byte-Exact** | Whole-DLL Exact |
-| **NT Byte-Exact** | N/A |
+| **NT Platform** | Yes (BC++ 5.0 PE32, Worldgroup 3.x NT port) |
+| **DOS Byte-Exact** | Whole-DLL Exact (`cmp -s` exit 0, 27,285 bytes) |
+| **NT Byte-Exact** | N/A (new Worldgroup 3.x NT port — see `RELEASE_NOTES.md`) |
 | **Humanization** | Full (terse comments) |
-| **Source Unification** | Single-platform clean repository |
+| **Source Unification** | Unified DOS + NT single-source tree (`#ifdef GCWINNT`) |
 | **Support Utilities** | None |
 
 ## Build & Verification

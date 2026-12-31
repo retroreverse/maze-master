@@ -58,18 +58,34 @@
 #define PLAIN_TEXT       "\33[0;37;40m"
 #define NO_NAME          "               "
 
+#ifdef GCWINNT
+typedef short BTVINT;
+#define USR(n)           (usroff(n))
+#define ticker           btuTicker()
+#define TICK_DIFF(a,b)   ((unsigned short)((a)-(b)))
+#pragma pack(push, 1)
+#else
+typedef int BTVINT;
+#define USR(n)           (&user[n])
+#define TICK_DIFF(a,b)   ((a)-(b))
+#endif
+
 struct player {                    /* a user, also the record of TTIMAZE.DAT   */
      char name[NAME_SIZE];          /* +0x00 Btrieve key containing the player's BBS user ID. */
-     int wins;                      /* +0x1E Lifetime races won. */
-     int row;                       /* +0x20 One-based terminal row of the player. */
-     int col;                       /* +0x22 One-based terminal column of the player. */
-     int move;                      /* +0x24 Direction of the last key. */
-     int has_left;                  /* +0x26 The user left the maze with X. */
-     int game;                      /* +0x28 Race selected at signup. */
-     int is_here;                   /* +0x2A Flag set when the caller enters the module. */
-     int place;                     /* +0x2C One-based seat in the race. */
+     BTVINT wins;                   /* +0x1E Lifetime races won. */
+     BTVINT row;                    /* +0x20 One-based terminal row of the player. */
+     BTVINT col;                    /* +0x22 One-based terminal column of the player. */
+     BTVINT move;                   /* +0x24 Direction of the last key. */
+     BTVINT has_left;               /* +0x26 The user left the maze with X. */
+     BTVINT game;                   /* +0x28 Race selected at signup. */
+     BTVINT is_here;                /* +0x2A Flag set when the caller enters the module. */
+     BTVINT place;                  /* +0x2C One-based seat in the race. */
      char unused[54];               /* +0x2E Unused tail of the on-disk record. */
 };
+
+#ifdef GCWINNT
+#pragma pack(pop)
+#endif
 
 struct place {                     /* one of the players of a game             */
      char name[SHORT_NAME];         /* Short name displayed in the on-screen race roster. */
@@ -84,7 +100,11 @@ struct tile {                      /* a character of the maze                  *
 };
 
 extern char activation_code[CODE_SIZE]; /* Configured activation option. */
+#ifdef GCWINNT
+extern HMCVFILE messages;           /* Compiled Maze Master message catalog. */
+#else
 extern FILE *messages;              /* Compiled Maze Master message catalog. */
+#endif
 
 /* TTIMAZE.C */
 int send_to(int who);

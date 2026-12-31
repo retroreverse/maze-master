@@ -5,6 +5,11 @@
  * with "Original:" mark behaviour that looks like a mistake and is kept as it is. */
 #include "gcomm.h"
 #include "majorbbs.h"
+#ifdef GCWINNT
+#include <stdlib.h>
+#include <time.h>
+#include "brkthu.h"
+#endif
 #include "ttimaze.h"
 #include "maze.h"
 
@@ -98,7 +103,11 @@ int limits[GAMES]={0};              /* Maximum entrants in each race. */
 int game=0;                        /* the game of this call                    */
 int record=0;                      /* seconds                                  */
 int seconds[GAMES]={0};            /* how long the game took                   */
+#ifdef GCWINNT
+USHORT started=0;                  /* ticker at the start of the games         */
+#else
 unsigned started=0;                /* ticker at the start of the games         */
+#endif
 int winner[GAMES]={0};              /* Winning BBS channel for each race. */
 int is_over[GAMES]={0};             /* Completion flag for each race. */
 int player_count[GAMES]={0};        /* Entrants in each race. */
@@ -106,7 +115,11 @@ int colour=0;                      /* of a player                              *
 int bright=0;                      /*   also the place that is_occupied() found*/
 int is_playing=0;                  /* games are being prepared or played       */
 BTVFILE *score_file=NULL;           /* Btrieve handle for saved wins and the course record. */
+#ifdef GCWINNT
+HMCVFILE messages=NULL;             /* Compiled Maze Master message catalog. */
+#else
 FILE *messages=NULL;                /* Compiled Maze Master message catalog. */
+#endif
 char maze[MAZE_LINES][LINE_SIZE]={""}; /* Shared grid for generation and display. */
 int maze_state=0;                   /* BBS state assigned at module registration. */
 int colour_number=0;                /* Player color selected for drawing. */
@@ -262,7 +275,7 @@ void draw_player(int row,int col,int unum)
      }
      prf("\33[%d;%dH%d\33[1D",row,col,current->place);
      for (i=0 ; i < nterms ; i++) {
-          if (user[i].substt == RACING && user[i].state == maze_state
+          if (USR(i)->substt == RACING && USR(i)->state == maze_state
               && (players[i].row != row || players[i].col != col) && players[i].game == game) {
                outprf(i);
           }
@@ -367,7 +380,7 @@ void redraw_place(int row,int col,int unum)
      }
      if (!is_occupied(row,col)) {
           for (i=0 ; i < nterms ; i++) {
-               if (user[i].substt == RACING && user[i].state == maze_state
+               if (USR(i)->substt == RACING && USR(i)->state == maze_state
                    && (players[i].row != row || players[i].col != col) && players[i].game == game) {
                     outprf(i);
                }
@@ -380,7 +393,7 @@ void redraw_place(int row,int col,int unum)
           clrprf();
           prf("\33[%d;%dH%d",row,col,bright+1);
           for (i=0 ; i < nterms ; i++) {
-               if (user[i].substt == RACING && user[i].state == maze_state && players[i].game == game) {
+               if (USR(i)->substt == RACING && USR(i)->state == maze_state && players[i].game == game) {
                     outprf(i);
                }
           }
@@ -422,7 +435,7 @@ void show_players(void)
      int unum;                      /* Channel assigned to the roster seat. */
 
      for (unum=0 ; unum < nterms ; unum++) {
-          if (user[unum].substt == RACING && user[unum].state == maze_state && players[unum].game == game) {
+          if (USR(unum)->substt == RACING && USR(unum)->state == maze_state && players[unum].game == game) {
                for (i=0 ; i < MAX_PLAYERS ; i++) {
                     set_colour(i);
                     prf("\33[%d;3%d;44m",bright,colour);
@@ -505,7 +518,7 @@ void maze_status(void)
 {
      setmbk(messages);
      if (status == KEEP_MOVING && usrptr->substt == RACING) {
-          if (ticker-started > TIME_LIMIT) {
+          if (TICK_DIFF(ticker,started) > TIME_LIMIT) {
                time_is_up();
           }
           else {
@@ -553,7 +566,7 @@ int is_occupied(int row,int col)
      int j;
 
      for (i=0 ; i < nterms ; i++) {
-          if (user[i].substt == RACING && user[i].state == maze_state && players[i].row == row
+          if (USR(i)->substt == RACING && USR(i)->state == maze_state && players[i].row == row
               && players[i].col == col && usrnum != i && players[i].game == game) {
                for (j=0 ; j < MAX_PLAYERS ; j++) {
                     if (games[game][j].unum == i) {
@@ -610,7 +623,7 @@ void set_colour(int number)
 void maze_hangup(void)
 {
      setmbk(messages);
-     if (user[usrnum].state == maze_state) {
+     if (USR(usrnum)->state == maze_state) {
           prfmsg(GOTZAP,usaptr->userid);
           send_to(TO_OTHERS);
           current=&players[usrnum];
@@ -663,16 +676,16 @@ void end_game(void)
      int is_busy;                   /* Whether other races still have active players. */
 
      setmbk(messages);
-     seconds[game]=ticker-started;
+     seconds[game]=TICK_DIFF(ticker,started);
      for (usrnum=0 ; usrnum < nterms ; usrnum++) {
           current=&players[usrnum];
-          if (user[usrnum].substt == RACING && user[usrnum].state == maze_state && current->game == game) {
+          if (USR(usrnum)->substt == RACING && USR(usrnum)->state == maze_state && current->game == game) {
                othuap=uacoff(usrnum);
                prfmsg(GETBAK,othuap->userid,game+1);
-               user[usrnum].flags&=~NOINJO;
+               USR(usrnum)->flags&=~NOINJO;
                send_to(TO_TALKERS);
                prfmsg(RACCLR);
-               user[usrnum].substt=TALKING;
+               USR(usrnum)->substt=TALKING;
                btuech(usrnum,1);
                btupmt(usrnum,':');
                btucli(usrnum);
@@ -760,7 +773,11 @@ void read_options(void)
 /* Allocate and clear a player record for every BBS channel. */
 void get_memory(void)
 {
+#ifdef GCWINNT
+     if ((players=(struct player *)malloc((size_t)nterms*sizeof(struct player))) == NULL) {
+#else
      if ((players=(struct player *)farmalloc((long)nterms*sizeof(struct player))) == NULL) {
+#endif
           catastro("INIEML: NOT ENOUGH MEMORY");
      }
      for (usrnum=0 ; usrnum < nterms ; usrnum++) {
@@ -780,7 +797,12 @@ int send_to(int who)
           break;
      }
      prf(MAGENTA_TEXT);
+#ifdef GCWINNT
+     for (othusn=0 ; othusn < nterms ; othusn++) {
+          othusp=usroff(othusn);
+#else
      for (othusn=0,othusp=user ; othusn < nterms ; othusn++,othusp++) {
+#endif
           switch (who) {
           case TO_OTHERS:
                if (othusp->state == maze_state && othusp->substt == TALKING && othusn != usrnum) {
@@ -829,7 +851,7 @@ void list_others(void)
      found=0;
      setmbk(messages);
      for (i=0 ; i < nterms ; i++) {
-          if (user[i].state == maze_state && user[i].substt == TALKING && usrnum != i) {
+          if (USR(i)->state == maze_state && USR(i)->substt == TALKING && usrnum != i) {
                othuap=uacoff(i);
                found++;
                if (found > 1) {
@@ -853,7 +875,7 @@ int minutes_left(void)
 {
      int minutes;                   /* Rounded countdown to the scheduled start. */
 
-     minutes=(started-ticker)/60+1;
+     minutes=TICK_DIFF(started,ticker)/60+1;
      if (minutes < 0 || minutes > 3) {
           minutes=0;
      }
@@ -1298,12 +1320,20 @@ void dig(void)
 /* Draw a value from zero through limit minus one, mixing in the DOS clock. */
 int random_number(int limit)
 {
+#ifdef GCWINNT
+     unsigned long ticks;
+
+     ticks=(unsigned long)clock();
+     random_seed=random_seed+random_seed*(int)(((ticks/1000)%60)+1)*(int)(((ticks%1000)/10)+1)+(int)((ticks%1000)/10);
+     return((int)((unsigned int)abs(random_seed)%(unsigned int)limit));
+#else
      union REGS regs;
 
      regs.h.ah=0x2C;
      int86(0x21,&regs,&regs);
      random_seed=random_seed+random_seed*(regs.h.dh+1)*(regs.h.dl+1)+regs.h.dl;
      return(abs(random_seed)%limit);
+#endif
 }
 
 /* Search the existing paths for a place to branch. */
@@ -1415,9 +1445,9 @@ void prepare_games(void)
      for (game=0 ; game < GAMES ; game++) {
           for (usrnum=0 ; usrnum < nterms ; usrnum++) {
                current=&players[usrnum];
-               if (user[usrnum].state == maze_state && current->game == game) {
-                    user[usrnum].flags|=NOINJO;
-                    user[usrnum].substt=RACING;
+               if (USR(usrnum)->state == maze_state && current->game == game) {
+                    USR(usrnum)->flags|=NOINJO;
+                    USR(usrnum)->substt=RACING;
                     othuap=uacoff(usrnum);
                     prfmsg(GONGAM,othuap->userid,game+1);
                     send_to(TO_TALKERS);
@@ -1494,13 +1524,13 @@ void time_is_up(void)
           is_over[game]=1;
           for (usrnum=0 ; usrnum < nterms ; usrnum++) {
                current=&players[usrnum];
-               if (user[usrnum].substt == RACING && user[usrnum].state == maze_state && current->game == game) {
+               if (USR(usrnum)->substt == RACING && USR(usrnum)->state == maze_state && current->game == game) {
                     othuap=uacoff(usrnum);
                     prfmsg(GETBAK,othuap->userid,game+1);
-                    user[usrnum].flags&=~NOINJO;
+                    USR(usrnum)->flags&=~NOINJO;
                     send_to(TO_TALKERS);
                     prfmsg(RACCLR);
-                    user[usrnum].substt=TALKING;
+                    USR(usrnum)->substt=TALKING;
                     btuech(usrnum,1);
                     btupmt(usrnum,':');
                     outprf(usrnum);
@@ -1526,13 +1556,13 @@ void scan_users(void)
 {
      prfmsg(SCANTO);
      for (othusn=0 ; othusn < nterms ; othusn++) {
-          if (user[othusn].state == maze_state) {
+          if (USR(othusn)->state == maze_state) {
                othuap=uacoff(othusn);
                prfmsg(SCANME,othuap->userid);
-               if (user[othusn].substt == RACING) {
+               if (USR(othusn)->substt == RACING) {
                     prf("Playing Game    ");
                }
-               else if (user[othusn].substt == TALKING) {
+               else if (USR(othusn)->substt == TALKING) {
                     prf("Teleconference  ");
                }
                else {
