@@ -64,6 +64,7 @@ void put_mark(void);
 int is_marked(int row,int col);
 int any_players(void);
 
+/* Module descriptor and BBS callbacks. */
 struct module maze_master={
      "",                           /* name, from the .MDF file                 */
      maze_logon,
@@ -77,39 +78,41 @@ struct module maze_master={
      maze_shutdown
 };
 
-int random_seed=3569;
-char activation_code[CODE_SIZE]="";
+int random_seed=3569;               /* State of the maze generator. */
+char activation_code[CODE_SIZE]=""; /* Configured activation option. */
 int is_restarted=0;                /* the digger did not come from last_side   */
 int last_move=0;                   /* directions of the digger: the one before */
-int move=0;
+int move=0;                         /* Direction selected for the next carving step. */
 int last_side=0;                   /* the side it came from                    */
-int dig_row=0;
-int dig_col=0;
+int dig_row=0;                      /* Current carving row in the maze grid. */
+int dig_col=0;                      /* Current carving column in the maze grid. */
 int corners[4][3]={{0}};             /* set, never read                          */
-struct place games[GAMES][MAX_PLAYERS]={{{""}}};
+struct place games[GAMES][MAX_PLAYERS]={{{""}}}; /* Roster and wall marks by race and seat. */
 struct player high={""};           /* a record of the high score list          */
 struct player *players=NULL;       /* one for each channel                     */
 struct player *current=NULL;       /* the user of this call                    */
-struct tile tiles[TILES]={{0}};
-char record_name[NAME_SIZE]="";
+struct tile tiles[TILES]={{0}};     /* Maze glyphs and the directions each one connects. */
+char record_name[NAME_SIZE]="";     /* User ID holding the fastest finish. */
 long max_baud[GAMES]={0};          /* options of the games                     */
-int limits[GAMES]={0};
+int limits[GAMES]={0};              /* Maximum entrants in each race. */
 int game=0;                        /* the game of this call                    */
 int record=0;                      /* seconds                                  */
 int seconds[GAMES]={0};            /* how long the game took                   */
 unsigned started=0;                /* ticker at the start of the games         */
-int winner[GAMES]={0};
-int is_over[GAMES]={0};
-int player_count[GAMES]={0};
+int winner[GAMES]={0};              /* Winning BBS channel for each race. */
+int is_over[GAMES]={0};             /* Completion flag for each race. */
+int player_count[GAMES]={0};        /* Entrants in each race. */
 int colour=0;                      /* of a player                              */
 int bright=0;                      /*   also the place that is_occupied() found*/
 int is_playing=0;                  /* games are being prepared or played       */
-BTVFILE *score_file=NULL;
-FILE *messages=NULL;
-char maze[MAZE_LINES][LINE_SIZE]={""};
-int maze_state=0;
-int colour_number=0;
+BTVFILE *score_file=NULL;           /* Btrieve handle for saved wins and the course record. */
+FILE *messages=NULL;                /* Compiled Maze Master message catalog. */
+char maze[MAZE_LINES][LINE_SIZE]={""}; /* Shared grid for generation and display. */
+int maze_state=0;                   /* BBS state assigned at module registration. */
+int colour_number=0;                /* Player color selected for drawing. */
 
+/* Register the Maze Master callbacks and initialize the files, players, and race
+ * timer. */
 void EXPORT init__inimaz(void)
 {
      stzcpy(maze_master.descrp,gmdnam("TTIMAZE.MDF"),MNMSIZ);
@@ -124,7 +127,8 @@ void EXPORT init__inimaz(void)
      rtkick(GAME_DELAY,prepare_games);
 }
 
-int maze_logon(void)               /* read the user's record, or make it       */
+/* Load or create the caller's persistent score record when they sign on. */
+int maze_logon(void)
 {
      setbtv(score_file);
      if (!qeqbtv(usaptr->userid,0)) {
@@ -140,9 +144,10 @@ int maze_logon(void)               /* read the user's record, or make it       *
      return(0);
 }
 
+/* Dispatch lobby commands and handle the transition into or out of a race. */
 int maze_input(void)
 {
-     int minutes;
+     int minutes;                   /* Countdown to the next scheduled races. */
 
      setbtv(score_file);
      setmbk(messages);
@@ -233,6 +238,7 @@ int maze_input(void)
      return(1);
 }
 
+/* Print the maze rows and player roster for the target channel. */
 void show_maze(int unum)
 {
      int i;
@@ -244,6 +250,7 @@ void show_maze(int unum)
      }
 }
 
+/* Draw a player's marker at its current screen coordinates. */
 void draw_player(int row,int col,int unum)
 {
      int i;
@@ -266,13 +273,14 @@ void draw_player(int row,int col,int unum)
      clrprf();
 }
 
+/* Check that the current tile and destination share an open passage. */
 int can_move(int row,int col,int move)
 {
-     int here;
-     int there;
-     int to_col;
-     int to_row;
-     int back;
+     int here;                      /* Tile index at the player's origin. */
+     int there;                     /* Tile index at the proposed destination. */
+     int to_col;                    /* Grid column after the proposed move. */
+     int to_row;                    /* Grid row after the proposed move. */
+     int back;                      /* Exit direction required on the destination tile. */
 
      col--;
      row--;
@@ -301,6 +309,7 @@ int can_move(int row,int col,int move)
      return(0);
 }
 
+/* Look up a maze character in the tile table, including the blank and exit. */
 int find_tile(char glyph)
 {
      int i;
@@ -313,6 +322,7 @@ int find_tile(char glyph)
      return(BLANK);
 }
 
+/* Return the destination column for one step in the given direction. */
 int next_col(int col,int move)
 {
      switch (move) {
@@ -327,6 +337,7 @@ int next_col(int col,int move)
      return(0);
 }
 
+/* Return the destination row for one step in the given direction. */
 int next_row(int row,int move)
 {
      switch (move) {
@@ -341,9 +352,10 @@ int next_row(int row,int move)
      return(0);
 }
 
-void redraw_place(int row,int col,int unum)       /* show what a player uncovers */
+/* Restore the tile, wall mark, or other player uncovered by movement. */
+void redraw_place(int row,int col,int unum)
 {
-     int marked;
+     int marked;                    /* Whether a false wall occupies the exposed tile. */
      int i;
 
      marked=is_marked(row,col);
@@ -376,7 +388,8 @@ void redraw_place(int row,int col,int unum)       /* show what a player uncovers
      clrprf();
 }
 
-int take_place(void)               /* returns 0 when the game is full          */
+/* Find the first free seat in the selected race, or return zero if full. */
+int take_place(void)
 {
      if (player_count[game] == limits[game]) {
           return(0);
@@ -386,6 +399,7 @@ int take_place(void)               /* returns 0 when the game is full          *
      return(1);
 }
 
+/* Fill the chosen race seat with the caller's name and channel. */
 void put_in_place(char *name)
 {
      int i;
@@ -401,10 +415,11 @@ void put_in_place(char *name)
      }
 }
 
-void show_players(void)            /* the list to the right of the maze        */
+/* Draw the race roster in the terminal area beside the maze. */
+void show_players(void)
 {
      int i;
-     int unum;
+     int unum;                      /* Channel assigned to the roster seat. */
 
      for (unum=0 ; unum < nterms ; unum++) {
           if (user[unum].substt == RACING && user[unum].state == maze_state && players[unum].game == game) {
@@ -419,6 +434,7 @@ void show_players(void)            /* the list to the right of the maze        *
      }
 }
 
+/* Translate terminal keystrokes into movement, marking, or exit actions. */
 void read_key(void)
 {
      int i;
@@ -484,7 +500,8 @@ void read_key(void)
      }
 }
 
-void maze_status(void)             /* move a player, then ask for the next call */
+/* Process a racing player's movement and arrange the next status callback. */
+void maze_status(void)
 {
      setmbk(messages);
      if (status == KEEP_MOVING && usrptr->substt == RACING) {
@@ -529,7 +546,8 @@ void maze_status(void)             /* move a player, then ask for the next call 
      }
 }
 
-int is_occupied(int row,int col)   /* sets bright to the place of the other one */
+/* Find a player at the supplied coordinates and store their seat in bright. */
+int is_occupied(int row,int col)
 {
      int i;
      int j;
@@ -548,6 +566,7 @@ int is_occupied(int row,int col)   /* sets bright to the place of the other one 
      return(0);
 }
 
+/* Select the marker color and intensity for the given player number. */
 void set_colour(int number)
 {
      colour_number=number;
@@ -587,6 +606,7 @@ void set_colour(int number)
      }
 }
 
+/* Remove the caller from their race or signup after a disconnect. */
 void maze_hangup(void)
 {
      setmbk(messages);
@@ -611,6 +631,7 @@ void maze_hangup(void)
      }
 }
 
+/* Restore lobby input and update the race roster when a player leaves. */
 void leave_game(void)
 {
      int i;
@@ -631,13 +652,15 @@ void leave_game(void)
      }
 }
 
-void do_nothing(void)              /* never called                             */
+/* Preserve the unused no-op routine. */
+void do_nothing(void)
 {
 }
 
-void end_game(void)                /* the user of this call won the game       */
+/* Declare the caller the winner, record the finish, and notify the other racers. */
+void end_game(void)
 {
-     int is_busy;
+     int is_busy;                   /* Whether other races still have active players. */
 
      setmbk(messages);
      seconds[game]=ticker-started;
@@ -684,6 +707,8 @@ void end_game(void)                /* the user of this call won the game       *
      }
 }
 
+/* Clear the race completion flags and schedule maze generation and the next staging
+ * call. */
 void next_games(void)
 {
      setmbk(messages);
@@ -696,6 +721,7 @@ void next_games(void)
      rtkick(GAME_DELAY,prepare_games);
 }
 
+/* Load race limits and baud thresholds from the message catalog. */
 void read_options(void)
 {
      int i;
@@ -731,7 +757,8 @@ void read_options(void)
      strcpy(activation_code,stgopt(ACTCOD));
 }
 
-void get_memory(void)              /* a player record for each channel         */
+/* Allocate and clear a player record for every BBS channel. */
+void get_memory(void)
 {
      if ((players=(struct player *)farmalloc((long)nterms*sizeof(struct player))) == NULL) {
           catastro("INIEML: NOT ENOUGH MEMORY");
@@ -741,9 +768,10 @@ void get_memory(void)              /* a player record for each channel         *
      }
 }
 
+/* Send the print buffer to a selected group of racers or lobby users. */
 int send_to(int who)
 {
-     int found;
+     int found;                     /* Whether the buffer was sent to another caller. */
 
      switch (who) {
      case TO_OTHERS_TOLD:
@@ -792,10 +820,11 @@ int send_to(int who)
      return(0);
 }
 
+/* List the callers in the module and their current activity. */
 void list_others(void)
 {
      int i;
-     int found;
+     int found;                     /* Whether another lobby caller was listed. */
 
      found=0;
      setmbk(messages);
@@ -819,9 +848,10 @@ void list_others(void)
      }
 }
 
-int minutes_left(void)             /* until the next games start               */
+/* Calculate the minutes until the next scheduled races. */
+int minutes_left(void)
 {
-     int minutes;
+     int minutes;                   /* Rounded countdown to the scheduled start. */
 
      minutes=(started-ticker)/60+1;
      if (minutes < 0 || minutes > 3) {
@@ -830,9 +860,10 @@ int minutes_left(void)             /* until the next games start               *
      return(minutes);
 }
 
+/* Dispatch the lobby request to list entrants in a race. */
 void list_command(void)
 {
-     int number;
+     int number;                    /* Race number requested by the caller. */
 
      number=atoi(margv[1]);
      if (number < 1 || number > GAMES) {
@@ -844,6 +875,7 @@ void list_command(void)
      }
 }
 
+/* Print the roster for the selected race. */
 void list_game(void)
 {
      int i;
@@ -855,9 +887,10 @@ void list_game(void)
      prf("\n");
 }
 
+/* Enroll the caller in an available race subject to its entry limits. */
 void join_game(void)
 {
-     int number;
+     int number;                    /* Race number requested by the caller. */
 
      if (!(usaptr->ansifl)&ANSON) {     /* Original: any flag, not only ANSON, will do */
           prfmsg(CNTANS);
@@ -889,7 +922,8 @@ void join_game(void)
      prfmsg(JOIDON,game+1);
 }
 
-int is_entered(void)               /* is this user signed up for a game?       */
+/* Find the caller in the current signups and select their race. */
+int is_entered(void)
 {
      int i;
      int j;
@@ -904,6 +938,7 @@ int is_entered(void)               /* is this user signed up for a game?       *
      return(0);
 }
 
+/* Clear the caller's signup and update the race's player count. */
 void quit_game(void)
 {
      int i;
@@ -929,7 +964,8 @@ void quit_game(void)
      prfmsg(TAKOUT);
 }
 
-void finish_maze(void)             /* from digging to playing                  */
+/* Switch from maze generation to staging the racers for play. */
+void finish_maze(void)
 {
      tiles[0].glyph='┌';
      tiles[0].is_open[UP]=0;
@@ -1002,6 +1038,7 @@ void finish_maze(void)             /* from digging to playing                  *
      }
 }
 
+/* Reset the maze grid and queue the first digging steps. */
 void begin_maze(void)
 {
      setmbk(messages);
@@ -1013,6 +1050,7 @@ void begin_maze(void)
      rtkick(1,dig_maze);
 }
 
+/* Lay out the empty grid, borders, and tile connectivity for generation. */
 void clear_maze(void)
 {
      int i;
@@ -1109,10 +1147,11 @@ void clear_maze(void)
      sprintf(maze[19],"%s",BOTTOM_LINE);
 }
 
-void dig_maze(void)                /* ten steps, then let the others work      */
+/* Run a short batch of carving steps, then yield to other BBS work. */
+void dig_maze(void)
 {
      int i;
-     int is_done;
+     int is_done;                   /* Whether the generator has exhausted the branches. */
 
      is_done=0;
      setmbk(messages);
@@ -1141,10 +1180,11 @@ void dig_maze(void)                /* ten steps, then let the others work      *
      }
 }
 
-int can_dig(void)                  /* sets move to a direction that is free    */
+/* Pick a new digging direction that leads to an uncarved cell. */
+int can_dig(void)
 {
-     int is_tried[DIRECTIONS];
-     int count;
+     int is_tried[DIRECTIONS];      /* Directions already checked at the current cell. */
+     int count;                     /* Number of directions tested. */
 
      count=0;
      is_tried[UP]=0;
@@ -1186,10 +1226,11 @@ int can_dig(void)                  /* sets move to a direction that is free    *
      }
 }
 
-void dig(void)                     /* one step in the direction of move        */
+/* Carve a step and update the glyphs to reflect the newly connected passage. */
+void dig(void)
 {
-     int is_open[DIRECTIONS];
-     int number;
+     int is_open[DIRECTIONS];       /* Passages to preserve or open at the current tile. */
+     int number;                    /* Table index of the resulting tile shape. */
      int i;
 
      for (i=0 ; i < DIRECTIONS ; i++) {
@@ -1254,7 +1295,8 @@ void dig(void)                     /* one step in the direction of move        *
      }
 }
 
-int random_number(int limit)       /* 0 to limit-1, stirred with the DOS clock */
+/* Draw a value from zero through limit minus one, mixing in the DOS clock. */
+int random_number(int limit)
 {
      union REGS regs;
 
@@ -1264,13 +1306,14 @@ int random_number(int limit)       /* 0 to limit-1, stirred with the DOS clock *
      return(abs(random_seed)%limit);
 }
 
-int find_start(void)               /* where a path can branch off; 0 if nowhere */
+/* Search the existing paths for a place to branch. */
+int find_start(void)
 {
-     int first_col;
-     int first_row;
-     int is_done;
-     int col;
-     int row;
+     int first_col;                 /* Starting column of the branch-point scan. */
+     int first_row;                 /* Starting row of the branch-point scan. */
+     int is_done;                   /* Whether the branch scan has wrapped. */
+     int col;                       /* Candidate branch column. */
+     int row;                       /* Candidate branch row. */
 
      is_done=0;
      col=random_number(29)*2+1;
@@ -1301,6 +1344,7 @@ int find_start(void)               /* where a path can branch off; 0 if nowhere 
      return(0);
 }
 
+/* Convert a maze glyph to a path index for the generator. */
 int tile_number(char glyph)
 {
      if (glyph == '┌') {
@@ -1342,7 +1386,8 @@ int tile_number(char glyph)
      return(UNKNOWN);
 }
 
-void prepare_games(void)           /* bring the players into their mazes       */
+/* Place the signed-up callers in their mazes and show the starting screens. */
+void prepare_games(void)
 {
      int i;
      int number;                   /*   of players, then a place               */
@@ -1404,6 +1449,7 @@ void prepare_games(void)           /* bring the players into their mazes       *
      rtkick(GET_READY,start_games);
 }
 
+/* Enable movement for staged players and schedule the race deadline. */
 void start_games(void)
 {
      int i;
@@ -1424,7 +1470,8 @@ void start_games(void)
      started=ticker;
 }
 
-void find_game(void)               /* set game to the game of this user        */
+/* Find the race containing the current channel and store its index in game. */
+void find_game(void)
 {
      int i;
      int j;
@@ -1439,6 +1486,7 @@ void find_game(void)               /* set game to the game of this user        *
      }
 }
 
+/* End races that reached the time limit and return their players to the lobby. */
 void time_is_up(void)
 {
      setmbk(messages);
@@ -1466,12 +1514,14 @@ void time_is_up(void)
      rtkick(5,next_games);
 }
 
+/* Close the message catalog and score database on shutdown. */
 void maze_shutdown(void)
 {
      clsmsg(messages);
      clsbtv(score_file);
 }
 
+/* List BBS callers and show their Maze Master status. */
 void scan_users(void)
 {
      prfmsg(SCANTO);
@@ -1498,6 +1548,7 @@ void scan_users(void)
      }
 }
 
+/* Persist the winning caller's updated score record. */
 void save_winner(void)
 {
      setbtv(score_file);
@@ -1507,6 +1558,7 @@ void save_winner(void)
      }
 }
 
+/* Read the top win totals from the score database and print the leaderboard. */
 void show_high(void)
 {
      int i;
@@ -1528,6 +1580,7 @@ void show_high(void)
      }
 }
 
+/* Clear win totals in the score database and online player records. */
 void reset_scores(void)
 {
      int i;
@@ -1546,12 +1599,13 @@ void reset_scores(void)
      }
 }
 
-void put_mark(void)                /* the space bar: a wall that is not there  */
+/* Move the player's false wall mark to their current tile and redraw the old spot. */
+void put_mark(void)
 {
      int place;                    /* Original: not set if there is no match   */
      int i;
-     int row;
-     int col;
+     int row;                       /* Previous wall row to redraw. */
+     int col;                       /* Previous wall column to redraw. */
 
      for (i=0 ; i < limits[game] ; i++) {
           if (games[game][i].unum == usrnum) {
@@ -1568,6 +1622,7 @@ void put_mark(void)                /* the space bar: a wall that is not there  *
      }
 }
 
+/* Find a false wall at the given coordinates in the current race. */
 int is_marked(int row,int col)
 {
      int i;
@@ -1582,6 +1637,7 @@ int is_marked(int row,int col)
      return(0);
 }
 
+/* Check for entrants across all races and leave game at the first nonempty race. */
 int any_players(void)
 {
      for (game=0 ; game < GAMES ; game++) {

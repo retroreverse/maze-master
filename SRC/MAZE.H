@@ -59,32 +59,32 @@
 #define NO_NAME          "               "
 
 struct player {                    /* a user, also the record of TTIMAZE.DAT   */
-     char name[NAME_SIZE];
-     int wins;
-     int row;                      /*   place on the screen, from 1            */
-     int col;
-     int move;                     /*   direction of the last key              */
-     int has_left;                 /*   the user left the maze with X          */
-     int game;                     /*   signed up for this one                 */
-     int is_here;
-     int place;                    /*   in the game, from 1                    */
-     char unused[54];
+     char name[NAME_SIZE];          /* +0x00 Btrieve key containing the player's BBS user ID. */
+     int wins;                      /* +0x1E Lifetime races won. */
+     int row;                       /* +0x20 One-based terminal row of the player. */
+     int col;                       /* +0x22 One-based terminal column of the player. */
+     int move;                      /* +0x24 Direction of the last key. */
+     int has_left;                  /* +0x26 The user left the maze with X. */
+     int game;                      /* +0x28 Race selected at signup. */
+     int is_here;                   /* +0x2A Flag set when the caller enters the module. */
+     int place;                     /* +0x2C One-based seat in the race. */
+     char unused[54];               /* +0x2E Unused tail of the on-disk record. */
 };
 
 struct place {                     /* one of the players of a game             */
-     char name[SHORT_NAME];
-     int unum;                     /*   channel                                */
-     int mark_col;                 /*   the false wall that the user put up    */
-     int mark_row;
+     char name[SHORT_NAME];         /* Short name displayed in the on-screen race roster. */
+     int unum;                      /* Channel. */
+     int mark_col;                  /* Terminal column of the player's false wall. */
+     int mark_row;                  /* Terminal row of the player's false wall. */
 };
 
 struct tile {                      /* a character of the maze                  */
-     char glyph;
-     int is_open[DIRECTIONS];
+     char glyph;                    /* Character used for this tile's passage shape. */
+     int is_open[DIRECTIONS];       /* Passable exits indexed by direction. */
 };
 
-extern char activation_code[CODE_SIZE];
-extern FILE *messages;
+extern char activation_code[CODE_SIZE]; /* Configured activation option. */
+extern FILE *messages;              /* Compiled Maze Master message catalog. */
 
 /* TTIMAZE.C */
 int send_to(int who);

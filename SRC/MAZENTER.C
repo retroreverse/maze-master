@@ -6,9 +6,10 @@
 #include "ttimaze.h"
 #include "maze.h"
 
-int enter_module(void)             /* returns 0 to send the user back          */
+/* Check entry requirements and show the time remaining until the next races. */
+int enter_module(void)
 {
-     int minutes;
+     int minutes;                   /* Countdown displayed in the lobby. */
 
      if (!is_activated()) {
           if (usrptr->flags&MASTER) {
@@ -34,6 +35,7 @@ int enter_module(void)             /* returns 0 to send the user back          *
 
 #include "license.h"
 
+/* Print the Maze Master welcome text. */
 void show_welcome(void)
 {
      prfmsg(WELCOM);
